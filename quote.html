@@ -977,15 +977,14 @@ function toggleFaq(el){var item=el.parentElement;item.classList.toggle('open');}
 /* ============ RATES: every number lives here ============
    CONFIRMED = from Mark (Dec 2026). PENDING = placeholder until Mark answers. */
 var RATES = {
-  interiorPerWallSqFt: {good:1.00, fair:1.25, rough:1.50},  // CONFIRMED, per WALL sq ft
-  cabinetPerDoor: 100,                                      // CONFIRMED, per door
-  powerwashMin: 500,                                        // CONFIRMED, standalone minimum, included with exterior paint
-  exteriorPerWallSqFt: 2.00,                                // PENDING, flat average-condition rate (power wash included)
-  ceilingPerFloorSqFt: 0.85,                                // PENDING
-  trimPerRoom: 100,                                         // PENDING, baseboard and casing
-  doorEach: 50,                                             // PENDING, per interior door
-  deckPerSqFt: 2.00,                                        // PENDING, stain/seal
-  minJob: 300                                               // PENDING
+  interiorPerWallSqFt: {good:1.00, fair:1.25, rough:1.50},  // per wall sq ft, ceilings use the same rate
+  cabinetPerDoor: 100,                                      // per cabinet door or drawer front
+  powerwashMin: 500,                                        // standalone minimum, included with exterior paint
+  exteriorPerWallSqFt: 2.50,                                // average condition, two coats, power wash included
+  trimPerFoot: {painted:2.00, stained:2.50},                // per linear foot (stained = stained now, going to paint)
+  doorEach: {painted:100, stained:150},                     // per interior door
+  deckPerSqFt: 4.00,                                        // average condition
+  minJob: 500
 };
 var ROOM_SIZES = {
   small:{label:'Small (about 10x10)', l:10, w:10},
@@ -1048,7 +1047,9 @@ function roomBlock(){
     + '<div class="q-field" style="margin-bottom:10px;"><label>Size</label><select class="q-in rm-size">'+Object.keys(ROOM_SIZES).map(function(k){return '<option value="'+k+'"'+(k==='medium'?' selected':'')+'>'+ROOM_SIZES[k].label+'</option>';}).join('')+'<option value="custom">I know the exact size</option></select></div></div>'
     + '<div class="q-row2 rm-custom" style="display:none;"><div class="q-field" style="margin-bottom:10px;"><label>Length (ft)</label><input type="number" min="4" max="80" step="0.5" class="rm-len" placeholder="12"></div><div class="q-field" style="margin-bottom:10px;"><label>Width (ft)</label><input type="number" min="4" max="80" step="0.5" class="rm-wid" placeholder="14"></div></div>'
     + '<label class="q-check"><input type="checkbox" class="rm-ceil"> Paint the ceiling</label>'
+    + '<label class="q-check"><input type="checkbox" class="rm-vault"> Ceiling is vaulted (Mark prices vaulted ceilings in person)</label>'
     + '<label class="q-check"><input type="checkbox" class="rm-trim"> Paint trim and baseboards</label>'
+    + '<label class="q-check"><input type="checkbox" class="rm-stain"> Trim or doors are stained now and going to paint</label>'
     + '<div class="q-field" style="margin:8px 0 0;"><label>Interior doors to paint</label><select class="q-in rm-doors"><option value="0">None</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5 or more</option></select></div>';
   d.querySelector('.rm-size').addEventListener('change', function(){ d.querySelector('.rm-custom').style.display = this.value==='custom'?'grid':'none'; });
   d.querySelector('.q-room-x').addEventListener('click', function(){ if(document.querySelectorAll('.q-room').length>1){ d.remove(); } });
@@ -1103,20 +1104,27 @@ function calc(){
   var total = 0, rows = [], hasExt = selected.indexOf('exterior')>-1;
   if(selected.indexOf('interior')>-1){
     var cond = radio('int_cond'), ch = parseFloat($('int_ceil').value)||8;
-    var perSq = RATES.interiorPerWallSqFt[cond], sub = 0, wallTot = 0, names = [];
+    var perSq = RATES.interiorPerWallSqFt[cond], sub = 0, wallTot = 0, names = [], vaulted = [], stained = [];
     [].forEach.call(document.querySelectorAll('.q-room'), function(r){
       var sz = r.querySelector('.rm-size').value, L, W;
       if(sz==='custom'){ L=parseFloat(r.querySelector('.rm-len').value)||12; W=parseFloat(r.querySelector('.rm-wid').value)||12; }
       else { L=ROOM_SIZES[sz].l; W=ROOM_SIZES[sz].w; }
       var wall = 2*(L+W)*ch*OPENING_DEDUCT;
       wallTot += wall; sub += wall*perSq;
-      if(r.querySelector('.rm-ceil').checked) sub += L*W*RATES.ceilingPerFloorSqFt;
-      if(r.querySelector('.rm-trim').checked) sub += RATES.trimPerRoom;
-      sub += (parseInt(r.querySelector('.rm-doors').value,10)||0)*RATES.doorEach;
+      var finish = r.querySelector('.rm-stain').checked ? 'stained' : 'painted';
+      if(r.querySelector('.rm-ceil').checked){
+        if(r.querySelector('.rm-vault').checked) vaulted.push(r.querySelector('.rm-type').value);
+        else sub += L*W*perSq;
+      }
+      if(r.querySelector('.rm-trim').checked) sub += 2*(L+W)*RATES.trimPerFoot[finish];
+      sub += (parseInt(r.querySelector('.rm-doors').value,10)||0)*RATES.doorEach[finish];
+      if(finish==='stained') stained.push(r.querySelector('.rm-type').value);
       names.push(r.querySelector('.rm-type').value);
     });
     total += sub;
     rows.push(['Interior', names.length+' room'+(names.length>1?'s':'')+' ('+names.join(', ')+'), '+Math.round(wallTot)+' sq ft of wall, '+cond+' condition']);
+    if(stained.length) rows.push(['Stained to painted', stained.join(', ')]);
+    if(vaulted.length) rows.push(['Vaulted ceiling, not in this number', vaulted.join(', ')+'. Mark will price it in person']);
   }
   if(hasExt){
     var e = EXT_SIZES[$('ext_size').value];
